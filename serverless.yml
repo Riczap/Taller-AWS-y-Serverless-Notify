@@ -1,0 +1,83 @@
+service: taller-notifications
+
+provider:
+  name: aws
+  runtime: nodejs18.x
+  stage: ${opt:stage, 'local'}
+  region: us-east-1
+  environment:
+    NOTIFICATIONS_TABLE: taller-notifications-${self:provider.stage}-history
+    STAGE: ${self:provider.stage}
+  iam:
+    role:
+      statements:
+        - Effect: Allow
+          Action:
+            - dynamodb:PutItem
+            - dynamodb:GetItem
+            - dynamodb:UpdateItem
+            - dynamodb:DeleteItem
+            - dynamodb:Query
+            - dynamodb:Scan
+          Resource: "*"
+
+plugins:
+  - serverless-localstack
+
+custom:
+  localstack:
+    stages:
+      - local
+    host: http://localhost
+    edgePort: 4566
+
+functions:
+  notifyPurchase:
+    handler: dist/handlers/notifyPurchase.handler
+    name: taller-notifications-${self:provider.stage}-notifyPurchase
+    events:
+      - http:
+          path: notifications/purchase
+          method: post
+          cors: true
+
+  sendPromo:
+    handler: dist/handlers/sendPromo.handler
+    name: taller-notifications-${self:provider.stage}-sendPromo
+    events:
+      - http:
+          path: notifications/promo
+          method: post
+          cors: true
+
+  stockAlert:
+    handler: dist/handlers/stockAlert.handler
+    name: taller-notifications-${self:provider.stage}-stockAlert
+    events:
+      - http:
+          path: notifications/stock-alert
+          method: post
+          cors: true
+
+resources:
+  Resources:
+    notificationsTable:
+      Type: AWS::DynamoDB::Table
+      Properties:
+        TableName: taller-notifications-${self:provider.stage}-history
+        BillingMode: PAY_PER_REQUEST
+        AttributeDefinitions:
+          - AttributeName: notificationId
+            AttributeType: S
+          - AttributeName: userId
+            AttributeType: S
+        KeySchema:
+          - AttributeName: notificationId
+            KeyType: HASH
+        GlobalSecondaryIndexes:
+          - IndexName: user-notifications-index
+            KeySchema:
+              - AttributeName: userId
+                KeyType: HASH
+            Projection:
+              ProjectionType: ALL
